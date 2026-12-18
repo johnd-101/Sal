@@ -63,9 +63,8 @@ function VehicleCalculator(){
 }
 
 // ---------- Savings Calculator ----------
-function SavingsCalculator(){
-  const [s,setS]=useState({initial:"10000",monthly:"2000",rate:"8",years:"10",increase:"5",goal:"500000"});
-  const set=(k:string,val:string)=>setS(prev=>({...prev,[k]:val}));
+type SavingsPlan={initial:string;monthly:string;rate:string;years:string;increase:string;goal:string};
+function calcSavings(s:SavingsPlan){
   const r=(+s.rate||0)/100/12, years=Math.min(50,Math.max(0,+s.years||0));
   let balance=+s.initial||0, contributed=balance, contribution=+s.monthly||0;
   const yearly:{year:number;balance:number;contributed:number}[]=[];
@@ -74,36 +73,69 @@ function SavingsCalculator(){
     yearly.push({year:y,balance,contributed});
     contribution*=1+((+s.increase||0)/100);
   }
-  const interest=Math.max(0,balance-contributed);
-  const goal=+s.goal||0, goalPct=goal>0?Math.min(100,balance/goal*100):0;
+  return {balance,contributed,interest:Math.max(0,balance-contributed),years,yearly,
+    goal:+s.goal||0,goalPct:(+s.goal||0)>0?Math.min(100,balance/(+s.goal)*100):0};
+}
+function SavingsPlanCard({title,s,onChange,color}:{title:string;s:SavingsPlan;onChange:(k:string,val:string)=>void;color:string}){
+  const c=calcSavings(s);
   return (
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="space-y-4">
+      <h2 className="text-xl font-bold">{title}</h2>
       <div className="rounded-2xl bg-white/5 border border-white/10 p-5 grid sm:grid-cols-2 gap-3 content-start">
-        <VehicleField label="Starting amount (R)" value={s.initial} onChange={val=>set("initial",val)}/>
-        <VehicleField label="Monthly contribution (R)" value={s.monthly} onChange={val=>set("monthly",val)}/>
-        <VehicleField label="Interest / growth % p.a." value={s.rate} onChange={val=>set("rate",val)}/>
-        <VehicleField label="Years" value={s.years} onChange={val=>set("years",val)}/>
-        <VehicleField label="Annual contribution increase %" value={s.increase} onChange={val=>set("increase",val)}/>
-        <VehicleField label="Savings goal (R)" value={s.goal} onChange={val=>set("goal",val)}/>
-        <p className="sm:col-span-2 text-xs text-slate-500">Compounded monthly, contribution added at month-end. Estimate only, excludes tax and fees.</p>
+        <VehicleField label="Starting amount (R)" value={s.initial} onChange={val=>onChange("initial",val)}/>
+        <VehicleField label="Monthly contribution (R)" value={s.monthly} onChange={val=>onChange("monthly",val)}/>
+        <VehicleField label="Interest / growth % p.a." value={s.rate} onChange={val=>onChange("rate",val)}/>
+        <VehicleField label="Years" value={s.years} onChange={val=>onChange("years",val)}/>
+        <VehicleField label="Annual contribution increase %" value={s.increase} onChange={val=>onChange("increase",val)}/>
+        <VehicleField label="Savings goal (R)" value={s.goal} onChange={val=>onChange("goal",val)}/>
       </div>
       <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-3">
-        <div><p className="text-sm text-slate-400">Projected value after {years} years</p>
-          <p className="text-4xl font-bold text-emerald-400">{fmt(balance)}</p></div>
-        {goal>0 && <div>
-          <div className="flex justify-between text-sm mb-1"><span className="text-slate-400">Goal {fmt(goal)}</span><span>{goalPct.toFixed(0)}%</span></div>
-          <div className="h-3 rounded-full bg-slate-800 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style={{width:`${goalPct}%`}}/></div>
+        <div><p className="text-sm text-slate-400">Projected value after {c.years} years</p>
+          <p className={`text-3xl font-bold ${color}`}>{fmt(c.balance)}</p></div>
+        {c.goal>0 && <div>
+          <div className="flex justify-between text-sm mb-1"><span className="text-slate-400">Goal {fmt(c.goal)}</span><span>{c.goalPct.toFixed(0)}%</span></div>
+          <div className="h-3 rounded-full bg-slate-800 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style={{width:`${c.goalPct}%`}}/></div>
+          <p className="text-sm text-slate-400 mt-1">{c.balance>=c.goal?`Goal reached, ${fmt(c.balance-c.goal)} over`:`${fmt(c.goal-c.balance)} short of goal`}</p>
         </div>}
-        {[["Total contributed",contributed],["Interest / growth earned",interest]].map(([l,val])=>(
+        {[["Total contributed",c.contributed],["Interest / growth earned",c.interest]].map(([l,val])=>(
           <div key={l as string} className="flex justify-between gap-3 border-t border-white/10 pt-3 text-sm">
             <span className="text-slate-400">{l}</span><span className="font-semibold">{fmt(val as number)}</span></div>
         ))}
         <div className="max-h-64 overflow-y-auto space-y-1 pt-2">
-          {yearly.map(y=>(
+          {c.yearly.map(y=>(
             <div key={y.year} className="flex justify-between text-sm text-slate-300">
               <span>Year {y.year}</span><span>{fmt(y.balance)}</span></div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+function SavingsCalculator(){
+  const [planA,setPlanA]=useState<SavingsPlan>({initial:"10000",monthly:"2000",rate:"8",years:"10",increase:"5",goal:"500000"});
+  const [planB,setPlanB]=useState<SavingsPlan>({initial:"10000",monthly:"3000",rate:"10",years:"10",increase:"5",goal:"500000"});
+  const a=calcSavings(planA), b=calcSavings(planB);
+  const diff=b.balance-a.balance;
+  return (
+    <div className="space-y-6">
+      <div className="grid lg:grid-cols-2 gap-6">
+        <SavingsPlanCard title="🏦 Plan A" s={planA} color="text-emerald-400"
+          onChange={(k,val)=>setPlanA(prev=>({...prev,[k]:val}))}/>
+        <SavingsPlanCard title="🏦 Plan B" s={planB} color="text-sky-400"
+          onChange={(k,val)=>setPlanB(prev=>({...prev,[k]:val}))}/>
+      </div>
+      <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-3">
+        <h2 className="font-semibold">Plan A vs Plan B</h2>
+        {[["Projected value",a.balance,b.balance],["Total contributed",a.contributed,b.contributed],
+          ["Interest / growth earned",a.interest,b.interest]].map(([l,va,vb])=>(
+          <div key={l as string} className="grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-sm">
+            <span className="text-slate-400">{l}</span>
+            <span className="font-semibold text-emerald-400">{fmt(va as number)}</span>
+            <span className="font-semibold text-sky-400">{fmt(vb as number)}</span></div>
+        ))}
+        <p className="text-sm pt-2">{diff===0?"Both plans end equal.":
+          <><b className={diff>0?"text-sky-400":"text-emerald-400"}>{diff>0?"Plan B":"Plan A"}</b> ends <b>{fmt(Math.abs(diff))}</b> ahead.</>}</p>
+        <p className="text-xs text-slate-500">Compounded monthly, contribution added at month-end. Estimate only, excludes tax and fees.</p>
       </div>
     </div>
   );
@@ -120,6 +152,8 @@ export default function Home(){
   const [form,setForm]=useState(empty);
   const [editId,setEditId]=useState<string|null>(null);
   const [search,setSearch]=useState("");
+  const [sort,setSort]=useState(()=>typeof window!=="undefined"?localStorage.getItem("budget-sort")||"date-desc":"date-desc");
+  useEffect(()=>{localStorage.setItem("budget-sort",sort)},[sort]);
   const [month,setMonth]=useState(thisMonth);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
@@ -148,7 +182,20 @@ export default function Home(){
   useEffect(()=>{ if(user) load(); },[user]);
 
   const monthly = useMemo(()=> month ? items.filter(i=>i.date.slice(0,7)===month) : items,[items,month]);
-  const filtered = monthly.filter(i=>(i.title+i.category).toLowerCase().includes(search.toLowerCase()));
+  const filtered = useMemo(()=>{
+    const list=monthly.filter(i=>(i.title+i.category).toLowerCase().includes(search.toLowerCase()));
+    const by:Record<string,(a:Tx,b:Tx)=>number>={
+      "date-desc":(a,b)=>b.date.localeCompare(a.date),
+      "date-asc":(a,b)=>a.date.localeCompare(b.date),
+      "amount-desc":(a,b)=>b.amount-a.amount,
+      "amount-asc":(a,b)=>a.amount-b.amount,
+      "title-asc":(a,b)=>a.title.localeCompare(b.title),
+      "title-desc":(a,b)=>b.title.localeCompare(a.title),
+      "category-asc":(a,b)=>(a.category||"").localeCompare(b.category||"")||b.date.localeCompare(a.date),
+      "type":(a,b)=>a.type.localeCompare(b.type)||b.date.localeCompare(a.date),
+    };
+    return [...list].sort(by[sort]||by["date-desc"]);
+  },[monthly,search,sort]);
   const income = useMemo(()=>monthly.filter(i=>i.type==="INCOME").reduce((s,i)=>s+i.amount,0),[monthly]);
   const expense = useMemo(()=>monthly.filter(i=>i.type==="EXPENSE").reduce((s,i)=>s+i.amount,0),[monthly]);
   const categoryTotals = useMemo(()=>{
@@ -291,7 +338,19 @@ export default function Home(){
           </div>
         </form>
 
-        <input className={input} placeholder="Search title or category..." value={search} onChange={e=>setSearch(e.target.value)}/>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input className={input+" flex-1"} placeholder="Search title or category..." value={search} onChange={e=>setSearch(e.target.value)}/>
+          <select className={input+" sm:w-56"} value={sort} onChange={e=>setSort(e.target.value)} aria-label="Sort transactions">
+            <option value="date-desc">Sort: Date (newest first)</option>
+            <option value="date-asc">Sort: Date (oldest first)</option>
+            <option value="amount-desc">Sort: Amount (highest first)</option>
+            <option value="amount-asc">Sort: Amount (lowest first)</option>
+            <option value="title-asc">Sort: Title (A-Z)</option>
+            <option value="title-desc">Sort: Title (Z-A)</option>
+            <option value="category-asc">Sort: Category (A-Z)</option>
+            <option value="type">Sort: Type (expense / income)</option>
+          </select>
+        </div>
 
         <div className="space-y-3">
           {loading ? <p className="text-slate-400">Loading...</p> :
