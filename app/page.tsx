@@ -8,6 +8,9 @@ const fmt=(n:number)=>"R "+(isFinite(n)?n:0).toLocaleString("en-ZA",{minimumFrac
 const pct=(n:number)=>(isFinite(n)?n:0).toFixed(1)+"%";
 const thisMonth=new Date().toISOString().slice(0,7);
 const input="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2.5 outline-none focus:border-emerald-400 [color-scheme:dark]";
+function loadSaved<T>(key:string,fallback:T):T{
+ try{const s=typeof window!=="undefined"?localStorage.getItem(key):null;return s?{...fallback,...JSON.parse(s)}:fallback;}catch{return fallback;}
+}
 function Field({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){
  return <label className="block"><span className="text-sm text-slate-400">{label}</span><input className={input+" mt-1"} type="number" step="0.01" min="0" value={value} onChange={e=>onChange(e.target.value)}/></label>;
 }
@@ -15,7 +18,8 @@ function Rows({rows}:{rows:[string,number][]}){
  return <>{rows.map(([l,v])=><div key={l} className="flex justify-between gap-3 border-t border-white/10 pt-3 text-sm"><span className="text-slate-400">{l}</span><span className="font-semibold">{fmt(v)}</span></div>)}</>;
 }
 function VehicleCalculator(){
- const[v,setV]=useState({price:"350000",deposit:"35000",tradeIn:"0",rate:"11.75",term:"72",balloon:"0",initiation:"1207.50",admin:"69"});
+ const[v,setV]=useState(()=>loadSaved("budget-vehicle",{price:"350000",deposit:"35000",tradeIn:"0",rate:"11.75",term:"72",balloon:"0",initiation:"1207.50",admin:"69"}));
+ useEffect(()=>{localStorage.setItem("budget-vehicle",JSON.stringify(v))},[v]);
  const set=(k:string,val:string)=>setV(p=>({...p,[k]:val}));
  const price=+v.price||0,deposit=+v.deposit||0,tradeIn=+v.tradeIn||0;
  const loan=Math.max(0,price-deposit-tradeIn+(+v.initiation||0));
@@ -69,8 +73,10 @@ function PlanCard({title,s,onChange,color}:{title:string;s:Plan;onChange:(k:stri
   </div></div>;
 }
 function SavingsCalculator(){
- const[a,setA]=useState<Plan>({initial:"10000",monthly:"2000",rate:"8",years:"10",increase:"5",goal:"500000"});
- const[b,setB]=useState<Plan>({initial:"10000",monthly:"3000",rate:"10",years:"10",increase:"5",goal:"500000"});
+ const[a,setA]=useState<Plan>(()=>loadSaved("budget-savings-a",{initial:"10000",monthly:"2000",rate:"8",years:"10",increase:"5",goal:"500000"}));
+ const[b,setB]=useState<Plan>(()=>loadSaved("budget-savings-b",{initial:"10000",monthly:"3000",rate:"10",years:"10",increase:"5",goal:"500000"}));
+ useEffect(()=>{localStorage.setItem("budget-savings-a",JSON.stringify(a))},[a]);
+ useEffect(()=>{localStorage.setItem("budget-savings-b",JSON.stringify(b))},[b]);
  const ca=calcSavings(a),cb=calcSavings(b),diff=cb.balance-ca.balance;
  return <div className="space-y-6"><div className="grid lg:grid-cols-2 gap-6">
    <PlanCard title="🏦 Plan A" s={a} color="text-emerald-400" onChange={(k,v)=>setA(p=>({...p,[k]:v}))}/>
@@ -123,7 +129,7 @@ function KpiReport({items,month,income,expense,categoryTotals}:{items:Tx[];month
      {income-expense>0?<>You have <b className="text-emerald-400">{fmt(income-expense)}</b> left. Saving it monthly at 8% for 10 years ≈ <b>{fmt(future(income-expense))}</b>. {savingsRate<20?`Aim for a 20% savings rate: ${fmt(income*0.2)}/month, ${fmt(Math.max(0,income*0.2-(income-expense)))} more than now.`:"You are at/above the 20% savings-rate target. 🎉"}</>
      :<>You are <b className="text-rose-400">{fmt(expense-income)}</b> over income. Cutting the top category above by 20%{tips[0]?` frees ${fmt(tips[0].cut20)}/month`:""} — start there.</>}
     </div></div>}</div>;
- const tabs:[typeof report,string][]=[["overview","📊 Overview"],["cashflow","💸 Cash Flow"],["category","🗂️ Category"],["trend","📈 Trend"],["savings","🏦 Savings Health"],["forecast","🔮 Forecast"]];
+ const tabs:[typeof report,string][]=[["overview","📊 Overview"],["cashflow","💸 Cash Flow"],["category","🗂 Category"],["trend","📈 Trend"],["savings","🏦 Savings Health"],["forecast","🔮 Forecast"]];
  return <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-5">
   <h2 className="text-xl font-bold">📊 KPI Reports {month?`• ${month}`:"• All time (trends to "+cur+")"}</h2>
   <div className="flex flex-wrap gap-2">{tabs.map(([k,l])=><button key={k} onClick={()=>setReport(k)} className={`rounded-xl px-3 py-2 text-sm font-semibold ${report===k?"bg-emerald-500 text-black":"bg-slate-800"}`}>{l}</button>)}</div>
@@ -261,7 +267,9 @@ export default function Home(){
    <button onClick={()=>setTab("budget")} className={`rounded-xl px-4 py-2.5 font-semibold ${tab==="budget"?"bg-emerald-500 text-black":"bg-slate-800"}`}>💰 Budget</button>
    <button onClick={()=>setTab("vehicle")} className={`rounded-xl px-4 py-2.5 font-semibold ${tab==="vehicle"?"bg-emerald-500 text-black":"bg-slate-800"}`}>🚗 Vehicle Calculator</button>
    <button onClick={()=>setTab("savings")} className={`rounded-xl px-4 py-2.5 font-semibold ${tab==="savings"?"bg-emerald-500 text-black":"bg-slate-800"}`}>🏦 Savings Calculator</button></div>
-  {tab==="vehicle"?<VehicleCalculator/>:tab==="savings"?<SavingsCalculator/>:<>
+  <div className={tab==="vehicle"?"":"hidden"}><VehicleCalculator/></div>
+  <div className={tab==="savings"?"":"hidden"}><SavingsCalculator/></div>
+  <div className={tab==="budget"?"space-y-6":"hidden"}>
   <div className="flex flex-wrap items-center gap-2 justify-end">
    <input type="month" className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-2.5 outline-none focus:border-emerald-400 [color-scheme:dark]" value={month} onChange={e=>setMonth(e.target.value)}/>
    <button onClick={()=>setMonth(thisMonth)} className="rounded-xl bg-slate-700 px-3 py-2.5 text-sm">This Month</button>
@@ -296,7 +304,7 @@ export default function Home(){
   <div className="space-y-3">
    {loading?<p className="text-slate-400">Loading...</p>:filtered.length===0?<p className="text-slate-400">No transactions{month?` in ${month}`:""}.</p>:
    filtered.map(t=><div key={t.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-4">
-    <div className="flex-1 min-w-[180px]"><p className="font-semibold">{t.title} <span className="text-xs text-slate-400">• {t.category} • {t.date.slice(0,10)}</span></p>
+    <div className="flex-1 min-w-"><p className="font-semibold">{t.title} <span className="text-xs text-slate-400">• {t.category} • {t.date.slice(0,10)}</span></p>
     {t.note&&<p className="text-sm text-slate-400">{t.note}</p>}</div>
     <p className={`font-bold ${t.type==="INCOME"?"text-emerald-400":"text-rose-400"}`}>{t.type==="INCOME"?"+":"-"}{fmt(t.amount)}</p>
     <button onClick={()=>edit(t)} className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm">Edit</button>
@@ -308,6 +316,6 @@ export default function Home(){
    <span className="text-sm">Expenses <b className="text-rose-400">-{fmt(fExpense)}</b></span>
    <span className="text-lg">Net <b className={fIncome-fExpense>=0?"text-emerald-400":"text-rose-400"}>{fmt(fIncome-fExpense)}</b></span>
   </div>
-  </>}
+  </div>
  </div></main>;
 }
