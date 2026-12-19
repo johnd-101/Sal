@@ -14,7 +14,6 @@ function Field({label,value,onChange}:{label:string;value:string;onChange:(v:str
 function Rows({rows}:{rows:[string,number][]}){
  return <>{rows.map(([l,v])=><div key={l} className="flex justify-between gap-3 border-t border-white/10 pt-3 text-sm"><span className="text-slate-400">{l}</span><span className="font-semibold">{fmt(v)}</span></div>)}</>;
 }
-// Vehicle
 function VehicleCalculator(){
  const[v,setV]=useState({price:"350000",deposit:"35000",tradeIn:"0",rate:"11.75",term:"72",balloon:"0",initiation:"1207.50",admin:"69"});
  const set=(k:string,val:string)=>setV(p=>({...p,[k]:val}));
@@ -40,7 +39,6 @@ function VehicleCalculator(){
    <Rows rows={[["Amount financed",loan],["Repayment excl. admin fee",pmt],["Balloon payment at end",balloonAmt],["Total interest",Math.max(0,pmt*n+balloonAmt-loan)],["Total cost (deposit + trade-in + repayments + balloon)",monthly*n+balloonAmt+deposit+tradeIn]]}/>
   </div></div>;
 }
-// Savings
 type Plan={initial:string;monthly:string;rate:string;years:string;increase:string;goal:string};
 function calcSavings(s:Plan){
  const r=(+s.rate||0)/100/12,years=Math.min(50,Math.max(0,+s.years||0));
@@ -78,13 +76,13 @@ function SavingsCalculator(){
    <PlanCard title="🏦 Plan A" s={a} color="text-emerald-400" onChange={(k,v)=>setA(p=>({...p,[k]:v}))}/>
    <PlanCard title="🏦 Plan B" s={b} color="text-sky-400" onChange={(k,v)=>setB(p=>({...p,[k]:v}))}/></div>
   <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-3"><h2 className="font-semibold">Plan A vs Plan B</h2>
-   {[["Projected value",ca.balance,cb.balance],["Total contributed",ca.contributed,cb.contributed],["Interest / growth earned",ca.interest,cb.interest]].map(([l,va,vb])=>
-    <div key={l as string} className="grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-sm"><span className="text-slate-400">{l}</span><span className="font-semibold text-emerald-400">{fmt(va as number)}</span><span className="font-semibold text-sky-400">{fmt(vb as number)}</span></div>)}
+   {([["Projected value",ca.balance,cb.balance],["Total contributed",ca.contributed,cb.contributed],["Interest / growth earned",ca.interest,cb.interest]] as [string,number,number][]).map(([l,va,vb])=>
+    <div key={l} className="grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-sm"><span className="text-slate-400">{l}</span><span className="font-semibold text-emerald-400">{fmt(va)}</span><span className="font-semibold text-sky-400">{fmt(vb)}</span></div>)}
    <p className="text-sm pt-2">{diff===0?"Both plans end equal.":<><b className={diff>0?"text-sky-400":"text-emerald-400"}>{diff>0?"Plan B":"Plan A"}</b> ends <b>{fmt(Math.abs(diff))}</b> ahead.</>}</p>
    <p className="text-xs text-slate-500">Compounded monthly, contribution added at month-end. Estimate only, excludes tax and fees.</p></div></div>;
 }
-// KPI report
 function KpiReport({items,month,income,expense,categoryTotals}:{items:Tx[];month:string;income:number;expense:number;categoryTotals:{category:string;total:number}[]}){
+ const[report,setReport]=useState<"overview"|"cashflow"|"category"|"trend"|"savings"|"forecast">("overview");
  const cur=month||thisMonth;
  const[y,m]=cur.split("-").map(Number);
  const prevDate=new Date(y,m-2,1),prev=`${prevDate.getFullYear()}-${String(prevDate.getMonth()+1).padStart(2,"0")}`;
@@ -93,43 +91,98 @@ function KpiReport({items,month,income,expense,categoryTotals}:{items:Tx[];month
  const change=(now:number,before:number)=>before===0?(now===0?"—":"new"):`${now>=before?"▲":"▼"} ${pct(Math.abs(now-before)/before*100)} vs ${prev}`;
  const days=month?new Date(y,m,0).getDate():30;
  const monthItems=items.filter(i=>i.date.slice(0,7)===cur);
- const expenses=monthItems.filter(i=>i.type==="EXPENSE");
+ const expenses=monthItems.filter(i=>i.type==="EXPENSE"),incomes=monthItems.filter(i=>i.type==="INCOME");
  const largest=[...expenses].sort((a,b)=>b.amount-a.amount)[0];
+ const largestInc=[...incomes].sort((a,b)=>b.amount-a.amount)[0];
  const savingsRate=income>0?(income-expense)/income*100:0;
- const trend=Array.from({length:6},(_,i)=>{const d=new Date(y,m-6+i,1);const mo=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;return{mo,inc:sum(mo,"INCOME"),exp:sum(mo,"EXPENSE")};});
- const maxTrend=Math.max(1,...trend.flatMap(t=>[t.inc,t.exp]));
- const future=(monthlySave:number)=>calcSavings({initial:"0",monthly:String(monthlySave),rate:"8",years:"10",increase:"0",goal:"0"}).balance;
+ const trend=Array.from({length:12},(_,i)=>{const d=new Date(y,m-12+i,1);const mo=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;return{mo,inc:sum(mo,"INCOME"),exp:sum(mo,"EXPENSE")};});
+ const trend6=trend.slice(6),maxTrend=Math.max(1,...trend.flatMap(t=>[t.inc,t.exp]));
+ const future=(monthlySave:number,years=10)=>calcSavings({initial:"0",monthly:String(Math.max(0,monthlySave)),rate:"8",years:String(years),increase:"0",goal:"0"}).balance;
  const tips=categoryTotals.slice(0,3).map(c=>({cat:c.category,total:c.total,share:expense?c.total/expense*100:0,cut10:c.total*0.1,cut20:c.total*0.2}));
- const kpis:[string,string,string][]=[
-  ["Savings rate",pct(savingsRate),income-expense>=0?"of income kept":"spending more than income"],
-  ["Expense ratio",pct(income?expense/income*100:0),"of income spent"],
-  ["Avg daily spend",fmt(expense/days),`${days} days`],
-  ["Avg expense",fmt(expenses.length?expense/expenses.length:0),`${expenses.length} expenses`],
-  ["Largest expense",largest?fmt(largest.amount):"—",largest?`${largest.title} • ${largest.category}`:"none"],
-  ["Top category",categoryTotals[0]?categoryTotals[0].category:"—",categoryTotals[0]?`${fmt(categoryTotals[0].total)} • ${pct(expense?categoryTotals[0].total/expense*100:0)} of spend`:"none"],
-  ["Income trend",fmt(income),change(income,pInc)],
-  ["Expense trend",fmt(expense),change(expense,pExp)],
-  ["Balance trend",fmt(income-expense),change(income-expense,pInc-pExp)],
- ];
- return <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-5">
-  <h2 className="text-xl font-bold">📊 KPI Report {month?`• ${month}`:"• All time (trends to "+cur+")"}</h2>
-  <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">{kpis.map(([l,v,sub])=>
-   <div key={l} className="rounded-xl bg-slate-900/60 border border-white/10 p-4"><p className="text-xs text-slate-400">{l}</p><p className="text-lg font-bold truncate">{v}</p><p className="text-xs text-slate-500">{sub}</p></div>)}</div>
-  <div><h3 className="font-semibold mb-3">Last 6 months trend</h3><div className="space-y-2">{trend.map(t=>
+ const avg=(arr:number[])=>arr.length?arr.reduce((s,v)=>s+v,0)/arr.length:0;
+ const activeTrend=trend.filter(t=>t.inc||t.exp);
+ const avgInc=avg(activeTrend.map(t=>t.inc)),avgExp=avg(activeTrend.map(t=>t.exp)),avgBal=avgInc-avgExp;
+ const bestMonth=[...activeTrend].sort((a,b)=>(b.inc-b.exp)-(a.inc-a.exp))[0];
+ const worstMonth=[...activeTrend].sort((a,b)=>(a.inc-a.exp)-(b.inc-b.exp))[0];
+ const positiveMonths=activeTrend.filter(t=>t.inc>=t.exp).length;
+ const top3Share=expense?tips.reduce((s,t)=>s+t.total,0)/expense*100:0;
+ const score=Math.max(0,Math.min(100,Math.round((savingsRate>=20?40:savingsRate>0?savingsRate*2:0)+(income&&expense/income<=0.8?30:income?Math.max(0,30-(expense/income-0.8)*100):0)+(activeTrend.length?positiveMonths/activeTrend.length*30:0))));
+ const Cards=({data}:{data:[string,string,string][]})=><div className="grid grid-cols-2 lg:grid-cols-3 gap-3">{data.map(([l,v,sub])=>
+   <div key={l} className="rounded-xl bg-slate-900/60 border border-white/10 p-4"><p className="text-xs text-slate-400">{l}</p><p className="text-lg font-bold truncate">{v}</p><p className="text-xs text-slate-500">{sub}</p></div>)}</div>;
+ const Bars=({data}:{data:typeof trend})=><div className="space-y-2">{data.map(t=>
    <div key={t.mo} className="grid grid-cols-[64px_1fr] items-center gap-3 text-xs"><span className="text-slate-400">{t.mo}</span><div className="space-y-1">
     <div className="h-2.5 rounded bg-slate-800"><div className="h-full rounded bg-emerald-500" style={{width:`${t.inc/maxTrend*100}%`}}/></div>
     <div className="h-2.5 rounded bg-slate-800"><div className="h-full rounded bg-rose-500" style={{width:`${t.exp/maxTrend*100}%`}}/></div></div>
     <span className="col-start-2 text-slate-500">Income {fmt(t.inc)} • Expenses {fmt(t.exp)} • Balance {fmt(t.inc-t.exp)}</span></div>)}
-   </div><p className="text-xs text-slate-500 mt-2"><span className="text-emerald-400">■</span> Income <span className="text-rose-400">■</span> Expenses</p></div>
-  <div><h3 className="font-semibold mb-2">💡 Best options to save</h3>
+   <p className="text-xs text-slate-500 mt-2"><span className="text-emerald-400">■</span> Income <span className="text-rose-400">■</span> Expenses</p></div>;
+ const SaveTips=()=><div><h3 className="font-semibold mb-2">💡 Best options to save</h3>
    {tips.length===0?<p className="text-sm text-slate-400">Add expenses to get saving options.</p>:
    <div className="space-y-2">{tips.map((t,i)=><div key={t.cat} className="rounded-xl bg-slate-900/60 border border-white/10 p-4 text-sm">
      <b>{i+1}. {t.cat}</b> — {fmt(t.total)} ({pct(t.share)} of spend). Cut 10% saves <b className="text-emerald-400">{fmt(t.cut10)}/month</b> ({fmt(t.cut10*12)}/year); cut 20% saves <b className="text-emerald-400">{fmt(t.cut20)}/month</b>. Investing the 10% cut at 8% for 10 years ≈ <b>{fmt(future(t.cut10))}</b>.</div>)}
     <div className="rounded-xl bg-slate-900/60 border border-white/10 p-4 text-sm">
      {income-expense>0?<>You have <b className="text-emerald-400">{fmt(income-expense)}</b> left. Saving it monthly at 8% for 10 years ≈ <b>{fmt(future(income-expense))}</b>. {savingsRate<20?`Aim for a 20% savings rate: ${fmt(income*0.2)}/month, ${fmt(Math.max(0,income*0.2-(income-expense)))} more than now.`:"You are at/above the 20% savings-rate target. 🎉"}</>
      :<>You are <b className="text-rose-400">{fmt(expense-income)}</b> over income. Cutting the top category above by 20%{tips[0]?` frees ${fmt(tips[0].cut20)}/month`:""} — start there.</>}
-    </div></div>}
-  </div></div>;
+    </div></div>}</div>;
+ const tabs:[typeof report,string][]=[["overview","📊 Overview"],["cashflow","💸 Cash Flow"],["category","🗂️ Category"],["trend","📈 Trend"],["savings","🏦 Savings Health"],["forecast","🔮 Forecast"]];
+ return <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-5">
+  <h2 className="text-xl font-bold">📊 KPI Reports {month?`• ${month}`:"• All time (trends to "+cur+")"}</h2>
+  <div className="flex flex-wrap gap-2">{tabs.map(([k,l])=><button key={k} onClick={()=>setReport(k)} className={`rounded-xl px-3 py-2 text-sm font-semibold ${report===k?"bg-emerald-500 text-black":"bg-slate-800"}`}>{l}</button>)}</div>
+  {report==="overview"&&<><Cards data={[
+   ["Health score",score+"/100",score>=80?"Excellent":score>=60?"Good":score>=40?"Fair":"Needs attention"],
+   ["Savings rate",pct(savingsRate),income-expense>=0?"of income kept":"spending more than income"],
+   ["Expense ratio",pct(income?expense/income*100:0),"of income spent"],
+   ["Avg daily spend",fmt(expense/days),`${days} days`],
+   ["Largest expense",largest?fmt(largest.amount):"—",largest?`${largest.title} • ${largest.category}`:"none"],
+   ["Top category",categoryTotals[0]?.category||"—",categoryTotals[0]?`${fmt(categoryTotals[0].total)} • ${pct(expense?categoryTotals[0].total/expense*100:0)} of spend`:"none"],
+  ]}/><div><h3 className="font-semibold mb-3">Last 6 months trend</h3><Bars data={trend6}/></div><SaveTips/></>}
+  {report==="cashflow"&&<><Cards data={[
+   ["Income",fmt(income),change(income,pInc)],["Expenses",fmt(expense),change(expense,pExp)],
+   ["Net cash flow",fmt(income-expense),change(income-expense,pInc-pExp)],
+   ["Avg daily income",fmt(income/days),`${days} days`],["Avg daily spend",fmt(expense/days),`${days} days`],
+   ["Avg daily net",fmt((income-expense)/days),income>=expense?"positive":"negative"],
+   ["Income entries",String(incomes.length),largestInc?`largest ${fmt(largestInc.amount)}`:"none"],
+   ["Expense entries",String(expenses.length),largest?`largest ${fmt(largest.amount)}`:"none"],
+   ["Avg expense",fmt(expenses.length?expense/expenses.length:0),"per expense entry"],
+  ]}/><p className="text-sm text-slate-400">For every R 100 earned, you spend <b className="text-white">{fmt(income?expense/income*100:0)}</b> and keep <b className="text-emerald-400">{fmt(income?(income-expense)/income*100:0)}</b>.</p></>}
+  {report==="category"&&<><Cards data={[
+   ["Categories used",String(categoryTotals.length),"expense categories"],
+   ["Top 3 concentration",pct(top3Share),"of all spending"],
+   ["Top category",categoryTotals[0]?.category||"—",categoryTotals[0]?fmt(categoryTotals[0].total):"none"],
+   ["2nd category",categoryTotals[1]?.category||"—",categoryTotals[1]?fmt(categoryTotals[1].total):"none"],
+   ["3rd category",categoryTotals[2]?.category||"—",categoryTotals[2]?fmt(categoryTotals[2].total):"none"],
+   ["Avg per category",fmt(categoryTotals.length?expense/categoryTotals.length:0),"across categories"],
+  ]}/><div className="space-y-2">{categoryTotals.map(c=><div key={c.category} className="flex justify-between gap-3 border-t border-white/10 pt-3 text-sm"><span>{c.category} <span className="text-slate-500">({pct(expense?c.total/expense*100:0)})</span></span><span className="font-semibold">{fmt(c.total)} <span className="text-slate-500 font-normal">• 10% cut = {fmt(c.total*0.1)}/mo</span></span></div>)}</div><SaveTips/></>}
+  {report==="trend"&&<><Cards data={[
+   ["Avg monthly income",fmt(avgInc),`${activeTrend.length} active months`],
+   ["Avg monthly expenses",fmt(avgExp),`${activeTrend.length} active months`],
+   ["Avg monthly balance",fmt(avgBal),avgBal>=0?"positive":"negative"],
+   ["Best month",bestMonth?.mo||"—",bestMonth?fmt(bestMonth.inc-bestMonth.exp):"none"],
+   ["Worst month",worstMonth?.mo||"—",worstMonth?fmt(worstMonth.inc-worstMonth.exp):"none"],
+   ["Positive months",`${positiveMonths}/${activeTrend.length}`,activeTrend.length?pct(positiveMonths/activeTrend.length*100)+" of months":"none"],
+  ]}/><div><h3 className="font-semibold mb-3">Last 12 months trend</h3><Bars data={trend}/></div></>}
+  {report==="savings"&&<><Cards data={[
+   ["Health score",score+"/100",score>=80?"Excellent":score>=60?"Good":score>=40?"Fair":"Needs attention"],
+   ["Savings rate",pct(savingsRate),"target 20%+"],
+   ["Saved this period",fmt(income-expense),income-expense>=0?"kept":"overspent"],
+   ["20% target",fmt(income*0.2),"per period"],
+   ["Gap to 20%",fmt(Math.max(0,income*0.2-(income-expense))),savingsRate>=20?"target reached 🎉":"extra to save"],
+   ["Emergency fund (3 months)",fmt(avgExp*3),"based on avg expenses"],
+   ["Emergency fund (6 months)",fmt(avgExp*6),"based on avg expenses"],
+   ["Months to 3-month fund",income-expense>0?String(Math.ceil(avgExp*3/(income-expense))):"—","at current saving"],
+   ["Months to 6-month fund",income-expense>0?String(Math.ceil(avgExp*6/(income-expense))):"—","at current saving"],
+  ]}/><SaveTips/></>}
+  {report==="forecast"&&<><Cards data={[
+   ["Projected yearly income",fmt(income*12),"at current period rate"],
+   ["Projected yearly expenses",fmt(expense*12),"at current period rate"],
+   ["Projected yearly balance",fmt((income-expense)*12),"at current period rate"],
+   ["Saving balance 1 year",fmt(future(income-expense,1)),"invested at 8%"],
+   ["Saving balance 5 years",fmt(future(income-expense,5)),"invested at 8%"],
+   ["Saving balance 10 years",fmt(future(income-expense,10)),"invested at 8%"],
+   ["At 20% rate, 5 years",fmt(future(income*0.2,5)),"invested at 8%"],
+   ["At 20% rate, 10 years",fmt(future(income*0.2,10)),"invested at 8%"],
+   ["Avg-balance 10 years",fmt(future(avgBal,10)),"using 12-month average"],
+  ]}/><p className="text-xs text-slate-500">Forecast assumes the selected period repeats monthly and savings grow at 8% p.a. compounded monthly. Estimate only.</p></>}
+ </div>;
 }
 export default function Home(){
  const[user,setUser]=useState<any>(null);const[authLoading,setAuthLoading]=useState(true);
@@ -142,7 +195,8 @@ export default function Home(){
  useEffect(()=>{localStorage.setItem("budget-sort",sort)},[sort]);
  const[month,setMonth]=useState(thisMonth);const[loading,setLoading]=useState(true);const[error,setError]=useState("");
  useEffect(()=>{supabase.auth.getSession().then(({data})=>{setUser(data.session?.user??null);setAuthLoading(false);});
-  const{data:l}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user??null));return()=>l.subscription.unsubscribe();},[]);
+  const{data:l}=supabase.auth.onAuthStateChange((_e,session)=>{setUser(session?.user??null);setAuthLoading(false);});
+  return ()=>l.subscription.unsubscribe();},[]);
  async function signIn(e:React.FormEvent){e.preventDefault();setAuthError("");setAuthMsg("");const{error}=await supabase.auth.signInWithPassword({email,password});if(error)setAuthError(error.message);}
  async function signUp(){setAuthError("");setAuthMsg("");const{error}=await supabase.auth.signUp({email,password});if(error)setAuthError(error.message);else setAuthMsg("Account created. If email confirmation is on, check your inbox, then sign in.");}
  async function signOut(){await supabase.auth.signOut();setItems([]);}
@@ -216,8 +270,8 @@ export default function Home(){
    <button onClick={exportPDF} className="rounded-xl bg-rose-600 px-3 py-2.5 text-sm">🖨 PDF / Print</button></div>
   {error&&<div className="rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 px-4 py-3 text-sm">Supabase: {error}</div>}
   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-   {[["Balance",income-expense,"text-white"],["Income",income,"text-emerald-400"],["Expenses",expense,"text-rose-400"]].map(([l,v,c])=>
-    <div key={l as string} className="rounded-2xl bg-white/5 border border-white/10 p-5"><p className="text-sm text-slate-400">{l}{month?` • ${month}`:" • All time"}</p><p className={`text-2xl font-bold ${c}`}>{fmt(v as number)}</p></div>)}</div>
+   {([["Balance",income-expense,"text-white"],["Income",income,"text-emerald-400"],["Expenses",expense,"text-rose-400"]] as [string,number,string][]).map(([l,v,c])=>
+    <div key={l} className="rounded-2xl bg-white/5 border border-white/10 p-5"><p className="text-sm text-slate-400">{l}{month?` • ${month}`:" • All time"}</p><p className={`text-2xl font-bold ${c}`}>{fmt(v)}</p></div>)}</div>
   <div className="grid md:grid-cols-2 gap-4">
    <Chart title="Expenses by Category" data={categoryTotals} color="bg-gradient-to-r from-rose-500 to-orange-400"/>
    <Chart title="Income by Category" data={incomeTotals} color="bg-gradient-to-r from-emerald-500 to-teal-400"/></div>
