@@ -252,7 +252,7 @@ export default function Home(){
  if(authLoading)return <main className="min-h-screen bg-slate-950 text-slate-300 grid place-items-center">Loading...</main>;
  if(!user)return <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-4 grid place-items-center">
   <form onSubmit={signIn} className="w-full max-w-sm rounded-3xl bg-white/5 border border-white/10 p-6 space-y-4 shadow-2xl">
-   <h1 className="text-2xl font-bold text-center">💰 Budget CRUD</h1><p className="text-sm text-slate-400 text-center">Sign in to continue</p>
+   <h1 className="text-2xl font-bold text-center">💰 Johnd Budget</h1><p className="text-sm text-slate-400 text-center">Sign in to continue</p>
    {authError&&<div className="rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 px-4 py-3 text-sm">{authError}</div>}
    {authMsg&&<div className="rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 px-4 py-3 text-sm">{authMsg}</div>}
    <input className={input} type="email" placeholder="Email" required value={email} onChange={e=>setEmail(e.target.value)}/>
@@ -260,7 +260,7 @@ export default function Home(){
    <button className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-2.5">Sign In</button>
    <button type="button" onClick={signUp} className="w-full rounded-xl bg-slate-700 hover:bg-slate-600 py-2.5">Create Account</button></form></main>;
  return <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-4 sm:p-8"><div className="mx-auto max-w-5xl space-y-6">
-  <div className="flex flex-wrap items-center gap-3 justify-between"><h1 className="text-3xl font-bold">💰 Budget CRUD</h1>
+  <div className="flex flex-wrap items-center gap-3 justify-between"><h1 className="text-3xl font-bold">💰 Johnd Budget </h1>
    <div className="flex items-center gap-2 text-sm"><span className="text-slate-400 hidden sm:inline">{user.email}</span>
    <button onClick={signOut} className="rounded-xl bg-slate-700 px-3 py-2.5">Sign Out</button></div></div>
   <div className="flex flex-wrap gap-2">
